@@ -1,5 +1,10 @@
 # LOG
 
+## 0.17.4 (2026-11-28)
+
+- A job on one of your own runners now says which box ran it. Until now every such job read `self-hosted`: GitHub only tells an org admin which box a runner lives on, and runners you set up yourself were in no RMJ record. When a runner starts a job, the box now reports the runner's name along with the job, so the panel and history show the box (for example `ai-gamerina-eu`) within about a minute of the job starting. Jobs from before the update keep saying `self-hosted`.
+- A box can only name itself for repos its runners are set up for, and never for another tenant's repo. If two boxes claim the same runner, RMJ names neither.
+
 ## 0.17.3 (2026-11-27)
 
 - RMJ no longer sits at the top of Activity Monitor's energy list. It polled every repo of every org named in a tenant's `owners` (894 repos here), one `gh` call each at least every 5 minutes: about 100 `gh` processes a minute. It now watches only repos that can run on your boxes: the repos and globs you list, the repos your runners are set up for, repos that ran self-hosted jobs in the last 30 days, and any repo a box's runner is seen working for. After the update: 2 `gh` processes in 2 minutes, RMJ about 3.5% CPU.
