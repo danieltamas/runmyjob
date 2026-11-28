@@ -121,11 +121,9 @@ public actor GitHubPoller {
     /// True when a repo was not seen before, so the caller refreshes the watch list.
     @discardableResult
     public func noteBoxRepos(_ seen: [String], destination: String) -> Bool {
-        let targets = Set((rules.destinations[destination]?.runnerTargets ?? []).map { $0.lowercased() })
         var added = false
-        for repo in seen where !repo.hasPrefix("org:") && RunnerTarget.path(repo) != nil {
+        for repo in seen where serves(destination, repo: repo) {
             let lower = repo.lowercased()
-            guard let owner = lower.split(separator: "/").first, targets.contains(lower) || targets.contains("org:\(owner)") else { continue }
             // A workflow can name any repo of its org: the claims a box can add are bounded, and `poll` drops one GitHub rejects.
             if boxRepos[lower] == nil {
                 guard boxRepos.count < Self.boxRepoLimit else { continue }
@@ -134,6 +132,46 @@ public actor GitHubPoller {
             boxRepos[lower] = (repo, now())
         }
         return added
+    }
+
+    /// Which box a runner lives on, from the runners' own word (`RunnerJobSighting.runner`): GitHub's org runner list needs admin
+    /// rights and a runner RMJ did not register is in no other record, so without this a job only says `self-hosted`. Kept only
+    /// for a repo that destination serves (`serves`), so a claim can only name a box of the job's own tenant, and `store` uses a
+    /// name only for a repo its one destination serves. A name claimed by two destinations names neither: the jobs it was
+    /// given to lose the destination again. A job already stored by that runner gets the destination now.
+    public func noteRunners(_ sightings: [RunnerJobSighting], destination: String) async {
+        let at = Ledger.ms(now())
+        for sighting in sightings where serves(destination, repo: sighting.repo) {
+            guard let runner = sighting.runner else { continue }
+            try? await ledger.database.execute("""
+                INSERT INTO runner_registration (destination, runner, first_seen, last_seen, status, busy) VALUES (?, ?, ?, ?, 'online', 1)
+                ON CONFLICT (destination, runner) DO UPDATE SET last_seen = excluded.last_seen, status = 'online', busy = 1
+                """, [.text(destination), .text(runner), .int(at), .int(at)])
+            let claimed = (try? await ledger.database.query("SELECT destination FROM runner_registration WHERE runner = ? LIMIT 2", [.text(runner)]))?.count ?? 0
+            if claimed > 1 {
+                try? await ledger.database.execute("""
+                    UPDATE job SET destination = NULL, location = 'self-hosted', github = json_remove(github, '$.destination')
+                    WHERE id LIKE 'gh-%' AND destination IS NOT NULL AND location <> 'github-hosted' AND json_extract(github, '$.runnerName') = ?
+                    """, [.text(runner)])
+                continue
+            }
+            try? await ledger.database.execute("""
+                UPDATE job SET destination = ?, location = CASE WHEN location = 'self-hosted' THEN ? ELSE location END,
+                    github = json_set(github, '$.destination', ?)
+                WHERE id LIKE 'gh-%' AND destination IS NULL AND lower(repo) = lower(?) AND json_extract(github, '$.runnerName') = ?
+                """, [.text(destination), .text(destination), .text(destination), .text(sighting.repo), .text(runner)])
+        }
+    }
+
+    /// Whether `destination`'s `runner_targets` name `repo` or its owner's org, and the tenant deny allows it: an org target
+    /// does not make a repo another tenant claims by name that box's.
+    private func serves(_ destination: String, repo: String) -> Bool {
+        guard !repo.hasPrefix("org:"), RunnerTarget.path(repo) != nil, let config = rules.destinations[destination],
+              let owner = repo.lowercased().split(separator: "/").first else { return false }
+        let targets = Set((config.runnerTargets ?? []).map { $0.lowercased() })
+        guard targets.contains(repo.lowercased()) || targets.contains("org:\(owner)") else { return false }
+        let tenant = Tenancy.resolve(RepoIdentity(slug: repo.lowercased(), worktree: ""), in: rules.tenants).tenant
+        return !Tenancy.denies(repoTenant: tenant, destinationTenant: config.tenant, tenants: rules.tenants)
     }
 
     private func reposOf(owner: String) async throws -> [String]? {
@@ -352,7 +390,7 @@ public actor GitHubPoller {
         // An ephemeral runner is gone from GitHub once its job ends: the name recorded while it was registered still says where it ran.
         if info.destination == nil, let name = job.runnerName {
             let rows = try await ledger.database.query("SELECT destination FROM runner_registration WHERE runner = ? LIMIT 2", [.text(GitHubText.clean(name))])
-            if rows.count == 1 { info.destination = rows[0]["destination"]?.textValue }
+            if rows.count == 1, let destination = rows[0]["destination"]?.textValue, serves(destination, repo: repo) { info.destination = destination }
         }
         info.waitingOnDependency = info.waitingOnDependency || GitHubMapping.waitsOnDependency(job, siblings: siblings)
         let state = GitHubMapping.state(status: job.status, conclusion: job.conclusion)

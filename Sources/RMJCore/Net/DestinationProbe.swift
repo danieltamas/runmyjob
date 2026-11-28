@@ -33,17 +33,27 @@ public struct ContainerSample: Sendable, Equatable {
 }
 
 /// A job a runner container said it picked up, read from that runner's own log. Workflow steps can write that log, so it is a
-/// claim: it only adds a repo to the GitHub watch list (`GitHubPoller.noteBoxRepos`), and what lands in the ledger comes from GitHub.
+/// claim: it only adds a repo to the GitHub watch list (`GitHubPoller.noteBoxRepos`) and names the box a runner lives on
+/// (`GitHubPoller.noteRunners`); what lands in the ledger comes from GitHub.
 public struct RunnerJobSighting: Sendable, Equatable {
     public let repo: String
     public let runID: Int64
+    /// The runner's name (`agentName` in its `.runner`), the name GitHub reports for the job; nil when the box could not read it.
+    public let runner: String?
 
-    /// `<owner>/<name> <run id>`; anything else is dropped.
+    /// `<owner>/<name> <run id>` or `<owner>/<name> <run id> <runner>`; anything else is dropped.
     init?(line: String) {
         let parts = line.split(separator: " ")
-        guard parts.count == 2, let runID = Int64(parts[1]), runID > 0 else { return nil }
+        guard parts.count == 2 || parts.count == 3, let runID = Int64(parts[1]), runID > 0 else { return nil }
         let repo = String(parts[0])
         guard !repo.hasPrefix("org:"), RunnerTarget.path(repo) != nil else { return nil }
+        if parts.count == 3 {
+            let name = parts[2]
+            guard name.count <= 100, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }) else { return nil }
+            runner = String(name)
+        } else {
+            runner = nil
+        }
         self.repo = repo
         self.runID = runID
     }

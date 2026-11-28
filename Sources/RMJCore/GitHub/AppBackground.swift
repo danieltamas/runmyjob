@@ -28,16 +28,18 @@ public actor AppBackground {
     public func setAnnouncer(_ announce: @escaping @Sendable (String, String) -> Void) { self.announce = announce }
 
     /// Repos a box's runners were seen working for, per destination, waiting for the next round to hand them to the poller.
-    private var boxReports = [String: Set<String>]()
-    /// Runs already reported: a stream replays its last heavy section until the next heavy turn, so one sighting arrives many times.
-    private var reportedRuns = Set<Int64>()
+    private var boxReports = [String: [RunnerJobSighting]]()
+    /// Sightings already reported: a stream replays its last heavy section until the next heavy turn, so one arrives many times.
+    /// Keyed by box, repo, run and runner: the jobs of one run can land on several runners, and a second box claiming the same
+    /// runner must reach the poller, which then trusts neither claim.
+    private var reportedRuns = Set<String>()
 
-    /// What the box streams saw the runners pick up (`DestinationProbeResult.runnerJobs`). Only a run not reported before counts.
+    /// What the box streams saw the runners pick up (`DestinationProbeResult.runnerJobs`). Only a sighting not reported before counts.
     public func noteRunnerJobs(_ sightings: [RunnerJobSighting], destination: String) {
         if reportedRuns.count > 1000 { reportedRuns = [] }
-        let fresh = sightings.filter { reportedRuns.insert($0.runID).inserted }
+        let fresh = sightings.filter { reportedRuns.insert("\(destination) \($0.repo.lowercased()) \($0.runID) \($0.runner ?? "")").inserted }
         guard !fresh.isEmpty else { return }
-        boxReports[destination, default: []].formUnion(fresh.map(\.repo))
+        boxReports[destination, default: []] += fresh
     }
 
     /// Runs until the task is cancelled. A failure in one round is skipped; the next round tries again.
@@ -71,8 +73,9 @@ public actor AppBackground {
                     boxReports = [:]
                     var urgent = Set<String>()
                     for (destination, seen) in reports {
-                        if await poller.noteBoxRepos(Array(seen), destination: destination) { reposAt = .distantPast }
-                        urgent.formUnion(seen.map { $0.lowercased() })
+                        if await poller.noteBoxRepos(seen.map(\.repo), destination: destination) { reposAt = .distantPast }
+                        await poller.noteRunners(seen, destination: destination)
+                        urgent.formUnion(seen.map { $0.repo.lowercased() })
                     }
                     if Date().timeIntervalSince(reposAt) > 60 { repos = (try? await poller.watchedRepos()) ?? repos; reposAt = Date() }
                     // One poll takes about a second and hundreds of quiet repos are due, so a sweep in list order kept a repo with a

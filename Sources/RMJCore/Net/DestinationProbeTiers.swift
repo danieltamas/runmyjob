@@ -37,8 +37,9 @@ extension DestinationProbe {
         + #"p=${p#/proc/}; case "$rw" in (*" $p "*) kw="$kw $p ";; (*) nw="$nw $p";; esac; done 2>/dev/null; rw=$kw"#
 
     /// For up to two workers in `$nw` (the rest wait for the next heavy turn, so a turn stays well inside the stream's silence
-    /// limit): the container from the cgroup file, then one `docker exec` (8 s at most) that prints `<owner/name> <run id>` from
-    /// the newest `_diag/Worker_*.log`: the job message sits near line 1000, and the read stops at 1 MB or 4000 lines. Workflow
+    /// limit): the container from the cgroup file, then one `docker exec` (8 s at most) that prints `<owner/name> <run id> <runner>`
+    /// from the newest `_diag/Worker_*.log` and the runner's `.runner` (its `agentName`, the name GitHub reports for the job; left
+    /// out when unreadable): the job message sits near line 1000, and the read stops at 1 MB or 4000 lines. Workflow
     /// steps can write that log, so both fields are checked in the container before `printf` prints them (a name with a
     /// backslash or `@` never reaches the frame) and the line stays a claim (`RunnerJobSighting`). Runs in the loop's own
     /// shell: a worker read joins `$rw`; one that printed nothing is tried once more on the next heavy turn (`$tw`), then
@@ -49,7 +50,9 @@ extension DestinationProbe {
         + #"head -c 1048576 "$f" | { n=0; k=; r=; id=; while [ $n -ne 4000 ] && IFS= read -r l; do n=$((n+1)); case $l in (*\"k\":\ \"repository\"*) k=r;; "#
         + #"(*\"k\":\ \"run_id\"*) k=i;; (*\"v\":\ \"*) v=${l#*\"v\":\ \"}; v=${v%%\"*}; case $k in (r) r=$v;; (i) id=$v;; esac; k=;; "#
         + #"(*) k=;; esac; [ -n "$r" ] && [ -n "$id" ] && break; done; case $r in (*/*/*|*[!A-Za-z0-9._/-]*|/*|*/) r=;; esac; "#
-        + #"case $id in (*[!0-9]*) id=;; esac; [ -n "$r" ] && [ -n "$id" ] && printf "%s %s\n" "$r" "$id"; }');; esac; "#
+        + #"case $id in (*[!0-9]*) id=;; esac; a=$(head -c 4096 .runner 2>/dev/null | while IFS= read -r l; do case $l in (*\"agentName\"*) "#
+        + #"l=${l#*\"agentName\"}; l=${l#*\"}; l=${l%%\"*}; printf "%s" "$l"; break;; esac; done); case $a in (*[!A-Za-z0-9._-]*) a=;; esac; "#
+        + #"[ -n "$r" ] && [ -n "$id" ] && printf "%s %s%s\n" "$r" "$id" "${a:+ $a}"; }');; esac; "#
         + #"if [ -n "$r" ]; then out="$out$r$nl"; rw="$rw $p "; else case "$tw" in (*" $p "*) rw="$rw $p ";; (*) ntw="$ntw $p ";; esac; fi; "#
         + #"done 2>/dev/null; tw=$ntw"#
 

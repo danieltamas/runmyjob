@@ -520,3 +520,13 @@ Optional log streaming, the Run report window, and no Open log button on a queue
 - s1 audit: container processes have no login auid, so the rule logs only `timeout` + `docker` on the host: 0 records per turn without a new job, 2 per job (estimated, not counted live).
 - Review: Codex, 2 rounds, `docs/reviews/watch-from-boxes-2026-11-27.md`; all P1/P2 fixed except the accepted limit: an org repo that never used a runner is not seen until a runner picks its first job.
 - Acceptance tests by Codex (hashed): GitHubPollerAcceptanceTests (watch list), BoxStreamAcceptanceTests (heavy tier), new RunnerJobSightingAcceptanceTests. Not run: release only.
+
+## 2026-11-27 - self-hosted jobs name the box that ran them (unreleased)
+
+- Problem: every runner job was `self-hosted` with no destination. `store` names a box from GitHub's runner list (org list is 403 for our token) or from `runner_registration` (only runners RMJ registered); the fleet's runners are in neither.
+- Change: the runner-job read also reads `agentName` from the runner's `.runner` in the same `docker exec` (`<repo> <run id> <runner>`). `GitHubPoller.noteRunners` records the name in `runner_registration` under that destination when the destination serves the repo (runner_targets plus the tenant deny) and fills a stored job of that runner. A name claimed by two destinations names neither and clears the jobs it was given. GitHub's own runner list still wins.
+- Box check: the in-container read ran under dash in `runner-gamerina` on ai-gamerina-eu and printed `Gamerina/rmj-smoke 46069754544 827912451bf0-1795814613` (`.runner` starts with a BOM).
+- Live: installed from source, dispatched `Gamerina/rmj-smoke` at 21:47:56Z; the box reported the runner at 21:49:07Z and the job row read `running | ai-gamerina-eu | ai-gamerina-eu | 827912451bf0-1795814613`.
+- Tests: Codex wrote RunnerAttributionAcceptanceTests (hashed); 86 tests in the 14 affected suites pass. Full suite not run (release).
+- Review: Codex, 2 rounds, `docs/reviews/runner-attribution-2026-11-27.md`; 4 P2 fixed, 1 P2 declined with reason (GitHub's runner list stays authoritative).
+- Not done: past rows stay `self-hosted`; runner_registration gains one row per ephemeral runner (no pruning, as before).

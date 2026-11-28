@@ -352,7 +352,8 @@ with a complete ledger row, and `$SCRATCH/review-out.md` prints 0 P0-P2.
 - Watched set (revised 2026-11-27): every `owner/name` and glob in the tenants' repo tables (a glob's owner listed once an hour,
   paginated), every repo-scoped `runner_targets` entry, every repo with a self-hosted job in the ledger in the last 30 days, and
   every repo a destination's runner was seen working for (the box stream's `runnerjobs` section; kept only when that destination's
-  `runner_targets` name the repo or its org). A tenant's `owners` decides the tenant only; listing every repo of an org polled
+  `runner_targets` name the repo or its org; the same sighting names the runner, which gives a self-hosted job its destination).
+  A tenant's `owners` decides the tenant only; listing every repo of an org polled
   894 repos, one `gh` process each, about 100 a minute. With `gh auth token` per call (RMJ stores no token;
   the org runner calls use the Keychain PAT read-only), the poller reads workflow runs and jobs
   (paginated, `per_page=100`, back to 30 days on first run and after any downtime gap) with ETags.

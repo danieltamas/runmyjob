@@ -233,6 +233,12 @@ run id from that runner's `_diag/Worker_*.log` with one `docker exec` per job. A
 sighting is a claim: `GitHubPoller.noteBoxRepos` keeps a repo only when the destination's `runner_targets` name it or its
 org, and only adds it to the poll list; the ledger rows still come from GitHub.
 
+The same `docker exec` reads the runner's name (`agentName` in `.runner`, the name GitHub reports for the job). GitHub's org
+runner list needs admin rights and RMJ did not register the fleet's runners, so this is how a job learns which box ran it:
+`GitHubPoller.noteRunners` records the name in `runner_registration` under that destination (same `runner_targets` check) and
+fills a stored job of that runner whose destination is empty; `store` finds it there for later polls. A name claimed by two
+destinations stays unattributed, so a false claim can at worst mislabel a job of the claiming box's own tenant.
+
 `GitHubPoller` keeps the last error of each failing repo (dropped when the repo polls cleanly or leaves the watched set).
 `AppBackground.footerNote` carries the rate-limit pause or, failing that, `failureNote()`, through `PanelModel` and
 `PanelSnapshot.githubProblem` to the panel footer; a failing poll is never silent.
