@@ -28,7 +28,7 @@ boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)
 # A pid file outlives its process: it counts only while that pid still is this job's waiter.
 waiter_alive() {
   local pid; pid=$(cat "$logs/$1.pid" 2>/dev/null) || return 1
-  [ -n "$pid" ] && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "_waiter $1 "
+  [ -n "$pid" ] && tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "_waiter $1 "
 }
 
 valid_ulid() { [[ $1 =~ ^[0-9A-Za-z]{10,40}$ ]] || { echo "rx-run: bad job id" >&2; exit 2; }; }
