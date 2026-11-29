@@ -118,7 +118,7 @@ public struct DestinationSetup: Sendable {
     private func prerequisites() async -> Step {
         let required = config.requires ?? []
         if let bad = required.first(where: { DestinationConfig.requirement($0) == nil }) {
-            return Step(name: "tools", outcome: .failed, detail: "requires entry \"\(bad)\" is not a program name or image:program", hint: "Fix requires in rules.json")
+            return Step(name: "tools", outcome: .failed, detail: "requires entry \"\(bad)\" is not a program name", hint: "Fix requires in rules.json")
         }
         // Jobs run in containers: the box itself needs docker and rsync, nothing else of a job's toolchain.
         do {
@@ -188,7 +188,7 @@ public struct DestinationSetup: Sendable {
                 steps.append(missing.isEmpty
                     ? Step(name: name, outcome: .unchanged, detail: "\(programs.joined(separator: ", ")) present", hint: nil)
                     : Step(name: name, outcome: .failed, detail: "missing in \(image): \(missing.joined(separator: ", "))",
-                           hint: "Run Setup again: RMJ rebuilds \(image) with a recipe for each program it knows, or the line you give under install in rules.json"))
+                           hint: "Add them to the Dockerfile of \(image) (Support/box/images) and run Setup again; RMJ rebuilds an image whose Dockerfile changed"))
             } catch {
                 steps.append(Step(name: name, outcome: .failed, detail: "\(error)", hint: "Check ssh to the box"))
             }

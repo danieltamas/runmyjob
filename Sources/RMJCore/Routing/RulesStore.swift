@@ -60,7 +60,8 @@ public struct RulesStore: Sendable {
         try validate(rules)
         // One writer at a time: the app's edits and RMJ's own (a job noting a missing program) both end here, and the
         // fingerprint check below is only true until the other rename lands.
-        let lock = open(url.path + ".lock", O_CREAT | O_RDWR, 0o600)
+        // The lock is on the folder, not a file in it: the folder holds nothing but the rules and the profiles.
+        let lock = open(url.deletingLastPathComponent().path, O_RDONLY)
         guard lock >= 0, flock(lock, LOCK_EX) == 0 else { if lock >= 0 { close(lock) }; throw Failure.invalid("cannot lock the rules file") }
         defer { flock(lock, LOCK_UN); close(lock) }
         let current = FileManager.default.contents(atPath: url.path)

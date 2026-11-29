@@ -170,9 +170,9 @@ struct ImageExtrasAcceptanceTests {
         let rust = ImageRecipes.extras(for: "rx-rust", config: try imageExtrasConfig(["rx-rust:pnpm"]))
         #expect(rust.found.isEmpty)
         #expect(rust.unknown == ["rx-rust:pnpm"])
-        let node = ImageRecipes.extras(for: "rx-node", config: try imageExtrasConfig(["pnpm"]))
-        let recipe = try #require(ImageRecipes.recipe(for: "pnpm", image: "rx-node"))
-        #expect(node.found == [ImageRecipes.Extra(program: "pnpm", run: recipe)])
+        let node = ImageRecipes.extras(for: "rx-node", config: try imageExtrasConfig(["yarn"]))
+        let recipe = try #require(ImageRecipes.recipe(for: "yarn", image: "rx-node"))
+        #expect(node.found == [ImageRecipes.Extra(program: "yarn", run: recipe)])
         #expect(node.unknown.isEmpty)
     }
 
