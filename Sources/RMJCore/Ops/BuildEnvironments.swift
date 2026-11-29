@@ -13,8 +13,8 @@ public enum BuildEnvironments {
     public static let catalog: [BuildEnvironment] = [
         BuildEnvironment(image: "rx-rust", summary: "Rust toolchain with cargo, just and cargo-deny",
                          tools: ["bash", "zsh", "git", "jq", "cargo", "just"]),
-        BuildEnvironment(image: "rx-node", summary: "Node and bun",
-                         tools: ["bash", "zsh", "git", "jq", "node", "bun"]),
+        BuildEnvironment(image: "rx-node", summary: "Node, bun and pnpm",
+                         tools: ["bash", "zsh", "git", "jq", "node", "bun", "pnpm"]),
         BuildEnvironment(image: "rx-python", summary: "Python with uv and pytest",
                          tools: ["bash", "zsh", "git", "jq", "python3", "uv", "pytest"]),
         BuildEnvironment(image: "rx-go", summary: "Go toolchain",
