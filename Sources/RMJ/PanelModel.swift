@@ -31,6 +31,8 @@ final class PanelModel: ObservableObject {
     @Published var tails: [String: LogTail.Result] = [:]
     /// One line shown in the footer for a few seconds: what an action did or why it did not.
     @Published var notice: String?
+    /// What a box's image rebuild is doing now, by destination; absent when none runs.
+    @Published var imageWork: [String: String] = [:]
     /// Set by the panel view: a failure counts as seen only while the Jobs tab is actually on screen.
     @Published var panelVisible = false {
         didSet { pace.set("panel", onScreen: panelVisible); wantFrames(); if panelVisible { startReading() } }
@@ -255,6 +257,12 @@ final class PanelModel: ObservableObject {
             await self?.readBoxes(loader: loader, tailnet: state)
             self?.probing = false
         }
+    }
+
+    /// Reads one box again now: after a rebuild its card must not keep the answer from before it.
+    func reprobe(_ name: String) {
+        probes[name] = nil
+        Task { await streams.restart(name) }
     }
 
     /// What Settings reads: the tailnet from the shared monitor (a read at most 10 s old) and the box streams' newest readings.

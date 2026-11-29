@@ -134,7 +134,12 @@ struct DestinationCard: View {
                 if let gap = card.missingTools.first(where: { $0.image == image.label }) {
                     Text("missing in the image: \(gap.programs.joined(separator: ", ")). The box has an older build of this image.")
                         .font(.meta).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
-                    LinkButton(title: "Rebuild image") { DestinationActions.repairImages(card) }
+                    if let work = model.imageWork[card.name] {
+                        Text(work + " This can take several minutes; the card updates when it ends.")
+                            .font(.meta).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        LinkButton(title: "Rebuild image") { DestinationActions.repairImages(card, model: model) }
+                    }
                 }
             }
         }

@@ -48,8 +48,13 @@ enum DestinationActions {
 
     /// The card's "Rebuild image": makes every program the box lacks part of its image, then runs the same Set up / repair as Settings.
     /// RMJ's own recipe installs a program it knows; for any other it asks once for the install line and keeps it in rules.json.
-    static func repairImages(_ card: DestinationCardPresentation) {
+    static func repairImages(_ card: DestinationCardPresentation, model: PanelModel) {
+        // Set before anything can suspend, so a second press while this one waits or builds does nothing.
+        guard model.imageWork[card.name] == nil else { return }
+        model.imageWork[card.name] = "Waiting for your answer..."
+        let name = card.name
         Task {
+            defer { model.imageWork[name] = nil }
             let store = RulesStore(home: RMJHome())
             guard let shown = store.load().rules?.destinations[card.name] else { return alert("Cannot set up", "The rules file is not valid.") }
             guard confirm("Rebuild the toolchain images on \(card.name)?", "Runs Set up / repair from this Mac over the tailnet: images that lack a required program or whose Dockerfile changed are rebuilt on the box (a few minutes). Running jobs and runners are not touched.", button: "Rebuild") else { return }
@@ -74,7 +79,12 @@ enum DestinationActions {
                 do { try store.save(rules, expected: fingerprint) } catch { return alert("Cannot save the rules", "\(error)") }
             }
             guard let current = store.load().rules else { return alert("Cannot set up", "The rules file is not valid.") }
-            let report = await DestinationSetup.repair(card.name, rules: current, home: RMJHome(), tailnet: await TailnetState.read(), imagesOnly: true)
+            model.imageWork[name] = "Rebuilding images on \(name)..."
+            let report = await DestinationSetup.repair(name, rules: current, home: RMJHome(), tailnet: await TailnetState.read(), imagesOnly: true,
+                                                       // A progress line that arrives after the repair ended must not bring the status back.
+                                                       notice: { text in Task { @MainActor in if model.imageWork[name] != nil { model.imageWork[name] = text } } })
+            model.imageWork[name] = nil
+            model.reprobe(name)
             let lines = report.steps.filter { $0.outcome != .unchanged }.map { "\($0.name): \($0.detail)" }.joined(separator: "\n")
             alert(report.isReady ? "\(card.name) is up to date" : "Not ready", lines.isEmpty ? "Nothing needed changing." : lines)
         }

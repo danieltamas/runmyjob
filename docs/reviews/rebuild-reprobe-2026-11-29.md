@@ -1,0 +1,3 @@
+P2 [Sources/RMJ/DestinationActions.swift:51](/Users/danime/Sites/runmyjob/Sources/RMJ/DestinationActions.swift:51): No in-flight guard prevents duplicate repairs. Two activations queued before the button disappears can both start rebuilding; the first completion clears `imageWork` while the second still runs.
+
+P2 [Sources/RMJ/DestinationActions.swift:80](/Users/danime/Sites/runmyjob/Sources/RMJ/DestinationActions.swift:80): Progress updates use unawaited MainActor tasks. A queued update can execute after repair completion clears `imageWork`, restoring a permanent "building..." status and hiding Retry after a failed rebuild.

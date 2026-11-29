@@ -330,6 +330,13 @@ public actor BoxStreams {
         for stream in starting { await stream.start() }
     }
 
+    /// Drops one box's stream; the next `ensure` starts a fresh one, whose first frame reads every section again
+    /// (the rare ones, such as the programs in an image, otherwise wait up to five minutes).
+    public func restart(_ name: String) async {
+        guard let entry = streams.removeValue(forKey: name) else { return }
+        await entry.stream.stop()
+    }
+
     public func latest() async -> [String: DestinationProbeResult] {
         var all = [String: DestinationProbeResult]()
         for (name, entry) in streams { if let result = await entry.stream.latest { all[name] = result } }

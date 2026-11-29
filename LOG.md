@@ -1,5 +1,10 @@
 # LOG
 
+## 0.18.1 (2026-11-29)
+
+- After **Rebuild image**, the card reads the box again at once. Before, a rebuilt box kept saying "missing pnpm" for up to five minutes, so the button looked as if it had done nothing.
+- While an image rebuilds, the card says so in place of the button, and a second press does nothing. A rebuild can take many minutes on a box with a slow link to the registry (ai-gamerina-eu downloads at a few hundred KB/s).
+
 ## 0.18.0 (2026-11-29)
 
 - A box that lacks a program a job needs can now be fixed from the Destinations card. When a job on a box ends with `exec: uv: not found`, RMJ notes it for that box and image, the card lists it as missing, and a new **Rebuild image** button rebuilds the image with the program added. RMJ knows how to install pnpm, yarn, bun, uv and the common apt tools; for anything else it asks once for the install line and keeps it in `rules.json` under `install`, so every later rebuild includes it.
