@@ -1,5 +1,11 @@
 # LOG
 
+## 0.17.5 (2026-11-29)
+
+- `pnpm` commands now run on a box. The Node image (`rx-node`) held only Node and bun, so `pnpm build` or `pnpm typecheck` in a repo routed to a box ended at once with `exec: pnpm: not found`, exit 127. The image now enables corepack, so each repo gets the pnpm version its `packageManager` field pins, and Setup checks that `pnpm` is present. A box with an older `rx-node` image rebuilds it the next time you run Setup.
+- A repo that uses private GitHub Packages still needs its own profile with the token file mounted, as `rmb` has.
+- The box script no longer prints `/proc/<pid>/cmdline: No such file or directory` at the top of a job log when a previous waiter has already exited.
+
 ## 0.17.4 (2026-11-28)
 
 - A job on one of your own runners now says which box ran it. Until now every such job read `self-hosted`: GitHub only tells an org admin which box a runner lives on, and runners you set up yourself were in no RMJ record. When a runner starts a job, the box now reports the runner's name along with the job, so the panel and history show the box (for example `ai-gamerina-eu`) within about a minute of the job starting. Jobs from before the update keep saying `self-hosted`.
