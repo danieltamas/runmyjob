@@ -31,6 +31,8 @@ Sources/RMJCore/         everything testable; imports Foundation, Darwin, Securi
   Notifications/         NotificationPlanner and settings (which events notify, once)
   Releases/              ReleaseFeed and UpdateChecker (standing, can update)
   Ops/BuildEnvironments  the shipped toolchain images (rx-rust, rx-node, rx-python, rx-go) and the programs each must hold
+  Ops/ImageRecipes       how a required program gets into an image: a recipe or the destination's `install` line, appended to the shipped Dockerfile by Setup
+  Ops/MissingProgramRecorder  a box job that ends 127 with `exec: X: not found` adds `image:X` to the destination's `requires`
   GitHub/RepoStar        the footer's star offer: asks `gh` once, remembers a star in config.json
   Support/               ProcessRunner, Executables, RMJHome, Clock, SafeFile, Keychain
 Sources/RMJ/             SwiftUI app: RMJApp, PanelModel (polls, holds the state the views read), PanelView,

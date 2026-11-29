@@ -29,10 +29,11 @@ public enum BuildEnvironments {
         catalog.first { $0.image == image }?.tools ?? []
     }
 
-    /// The programs to look for in `image`: its own, then the destination's `requires`, once each, plain names only.
+    /// The programs to look for in `image`: its own, then the destination's `requires` that name every image or this one, once each, plain names only.
     static func required(in image: String, requires: [String]) -> [String] {
         var seen = Set<String>()
-        return (tools(for: image) + requires).filter { DestinationConfig.isProgramName($0) && seen.insert($0).inserted }
+        let own = requires.compactMap { entry in DestinationConfig.requirement(entry).flatMap { $0.image == nil || $0.image == image ? $0.program : nil } }
+        return (tools(for: image) + own).filter { DestinationConfig.isProgramName($0) && seen.insert($0).inserted }
     }
 
     /// `rx-rust`, `ubuntu:24.04`, `registry/name`: nothing a shell could read as more than one word.

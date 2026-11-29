@@ -36,6 +36,16 @@ public struct DestinationConfig: Codable, Sendable, Equatable {
     public var runnerLabels: [String: [String]]?
     /// Programs and shells the box must provide (`["bash", "zsh", "bun"]`); checked when the box is set up.
     public var requires: [String]?
+    /// How Setup puts a missing program into an image: one Dockerfile `RUN` line per `requires` entry (`{"rx-node:uv": "pip3 install uv"}`).
+    /// An entry without a line here uses RMJ's own recipe for that program, if it has one.
+    public var install: [String: String]?
+
+    /// A `requires` entry: `uv` (every image must hold it) or `rx-node:uv` (only that image must).
+    public static func requirement(_ entry: String) -> (image: String?, program: String)? {
+        let parts = entry.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        if parts.count == 1 { return isProgramName(parts[0]) ? (nil, parts[0]) : nil }
+        return BuildEnvironments.isImageName(parts[0]) && !parts[0].contains(":") && isProgramName(parts[1]) ? (parts[0], parts[1]) : nil
+    }
 
     /// A name that is safe to put in a shell word: ASCII letters, digits and `._+-`, starting with a letter or digit.
     public static func isProgramName(_ name: String) -> Bool {
@@ -48,7 +58,7 @@ public struct DestinationConfig: Codable, Sendable, Equatable {
         case enabled, tenant, roles, home
         case peerID = "peer_id", sshAlias = "ssh_alias", maxJobs = "max_jobs", memoryBudget = "memory_budget", agentSlots = "agent_slots"
         case rxDefaults = "rx_defaults", runnerStack = "runner_stack", runnerTargets = "runner_targets"
-        case runnerLabels = "runner_labels", requires
+        case runnerLabels = "runner_labels", requires, install
     }
 }
 

@@ -132,8 +132,9 @@ struct DestinationCard: View {
                     Text(summary).font(.meta).foregroundStyle(Theme.textTertiary).lineLimit(1)
                 }
                 if let gap = card.missingTools.first(where: { $0.image == image.label }) {
-                    Text("missing in the image: \(gap.programs.joined(separator: ", ")). Add to its Dockerfile, then Set up again.")
+                    Text("missing in the image: \(gap.programs.joined(separator: ", ")). The box has an older build of this image.")
                         .font(.meta).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+                    LinkButton(title: "Rebuild image") { DestinationActions.repairImages(card) }
                 }
             }
         }

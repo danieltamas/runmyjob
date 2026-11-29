@@ -269,7 +269,7 @@ final class PanelModel: ObservableObject {
         guard let rules = loader.rules() else { return }
         var targets = [String: DestinationTarget]()
         for (name, config) in rules.destinations where config.enabled {
-            targets[name] = DestinationTarget(alias: config.sshAlias, peerID: config.peerID, requires: config.requires ?? [], images: rules.images(for: name))
+            targets[name] = DestinationTarget(alias: config.sshAlias, peerID: config.peerID, requires: config.requires ?? [], images: rules.images(for: name, profiles: ProfileStore(home: RMJHome())))
         }
         // Each box streams its own readings; reading them here costs nothing and runs on every beat.
         await streams.ensure(destinations: targets)

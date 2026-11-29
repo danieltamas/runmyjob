@@ -58,6 +58,11 @@ public struct RulesStore: Sendable {
 
     public func save(_ rules: Rules, expected: String) throws {
         try validate(rules)
+        // One writer at a time: the app's edits and RMJ's own (a job noting a missing program) both end here, and the
+        // fingerprint check below is only true until the other rename lands.
+        let lock = open(url.path + ".lock", O_CREAT | O_RDWR, 0o600)
+        guard lock >= 0, flock(lock, LOCK_EX) == 0 else { if lock >= 0 { close(lock) }; throw Failure.invalid("cannot lock the rules file") }
+        defer { flock(lock, LOCK_UN); close(lock) }
         let current = FileManager.default.contents(atPath: url.path)
         let currentFingerprint = current.map(Self.fingerprint) ?? Self.fingerprint(Data(Rules.starterJSON.utf8))
         guard currentFingerprint == expected else {

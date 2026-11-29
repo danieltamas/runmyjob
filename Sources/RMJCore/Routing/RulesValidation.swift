@@ -10,7 +10,7 @@ public enum RulesValidation {
     private static let schema: [String: Set<String>] = [
         "root": ["destinations", "tenants", "rules"],
         "destination": ["enabled", "peer_id", "ssh_alias", "tenant", "roles", "home", "max_jobs", "memory_budget",
-                        "rx_defaults", "runner_stack", "runner_targets", "runner_labels", "requires"],
+                        "rx_defaults", "runner_stack", "runner_targets", "runner_labels", "requires", "install"],
         "rx_defaults": ["cpus", "memory"],
         "tenant": ["owners", "repos", "shared", "style", "order"],
         "style": ["color", "pattern", "width", "size", "angle", "scatter"],
@@ -36,8 +36,12 @@ public enum RulesValidation {
         for (name, destination) in rules.destinations.sorted(by: { $0.key < $1.key }) {
             var seen = Set<String>()
             for program in destination.requires ?? [] {
-                guard DestinationConfig.isProgramName(program) else { throw RulesError(message: "destination \(name): requires \"\(program)\" is not a program name") }
+                guard DestinationConfig.requirement(program) != nil else { throw RulesError(message: "destination \(name): requires \"\(program)\" is not a program name or image:program") }
                 guard seen.insert(program).inserted else { throw RulesError(message: "destination \(name): requires lists \"\(program)\" twice") }
+            }
+            for (entry, line) in (destination.install ?? [:]).sorted(by: { $0.key < $1.key }) {
+                guard DestinationConfig.requirement(entry) != nil else { throw RulesError(message: "destination \(name): install key \"\(entry)\" is not a program name or image:program") }
+                guard ImageRecipes.isInstallLine(line) else { throw RulesError(message: "destination \(name): install line for \"\(entry)\" must be one line of plain text, at most 500 characters") }
             }
             guard destination.maxJobs > 0 else { throw RulesError(message: "destination \(name): max_jobs must be positive") }
             guard MemorySize.parse(destination.memoryBudget) != nil else { throw RulesError(message: "destination \(name): memory_budget \"\(destination.memoryBudget)\" is not a size") }

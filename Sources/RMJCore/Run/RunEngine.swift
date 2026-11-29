@@ -291,7 +291,7 @@ public struct RunEngine: Sendable {
                 return .finished(RunResult(jobID: id, exitCode: 1, state: .lost))
             }
         }
-        var result = await follow(id, boxJob, client: client, destination: destination, began: began,
+        var result = await follow(id, boxJob, client: client, destination: destination, peerID: config.peerID, tenant: config.tenant, began: began,
                                   secrets: secrets + (agent?.secrets ?? []), readable: request.agentTask?.harness == .claude)
         if let agent, result.state == .done || result.state == .failed {
             let imported = await agent.importResult(boxJob, client: client, worktree: request.identity.worktree)
@@ -309,12 +309,13 @@ public struct RunEngine: Sendable {
 
     /// Streams the log until the run ends, then records the outcome the box wrote. A dropped connection leaves
     /// the job running on the box; reconcile settles it later.
-    private func follow(_ id: String, _ boxJob: BoxJob, client: BoxClient, destination: String, began: ContinuousClock.Instant,
+    private func follow(_ id: String, _ boxJob: BoxJob, client: BoxClient, destination: String, peerID: String, tenant: String, began: ContinuousClock.Instant,
                         secrets: [String], readable: Bool = false) async -> RunResult {
         _ = try? await advance(id, .running) { $0.startedAt = now() }
         try? await archive.markPending(jobID: id, reason: "running", now: now())
         let stream = await openStream(id, secrets: secrets)
-        let pump = OutputPump(writer: try? archive.writer(jobID: id, side: "box", secrets: secrets), output: output, secrets: secrets, logStream: stream)
+        let watch = ExecNotFoundWatch()
+        let pump = OutputPump(writer: try? archive.writer(jobID: id, side: "box", secrets: secrets), output: { watch.add($0); output($0) }, secrets: secrets, logStream: stream)
         var streamed = true
         let recorder = LoadRecorder(sample: { await client.load(ulid: id) })
         await recorder.start(first: boxLoadInterval, every: boxLoadInterval)
@@ -346,6 +347,10 @@ public struct RunEngine: Sendable {
         let settled = try? await ledger.job(id)
         await stream?.finish(state: state.rawValue, exitCode: result.code, seconds: Double(ms) / 1000, avgCPU: settled?.avgCPU,
                              avgMemoryBytes: settled?.avgMemoryBytes)
+        if result.code == 127, let program = watch.found {
+            let recorded = MissingProgramRecorder.record(program: program, image: boxJob.image, destination: destination, peerID: peerID, tenant: tenant, store: RulesStore(home: RMJHome()))
+            notice("rmj: \(program) is not in the \(boxJob.image) image on \(destination)." + (recorded ? " Noted: Destinations shows it with a Rebuild image button." : ""))
+        }
         return RunResult(jobID: id, exitCode: Int32(clamping: result.code), state: state,
                          final: lines.finalText.map { FinalText.clean($0, secrets: secrets) })
     }
@@ -464,37 +469,4 @@ public struct RunEngine: Sendable {
         patch(&value)
         return try await ledger.advance(id, to: state, at: now(), patch: value)
     }
-}
-
-/// Carries a command's output, in order, to the screen (cleaned) and the log archive (as received).
-final class OutputPump: @unchecked Sendable {
-    private let continuation: AsyncStream<Data>.Continuation
-    private let consumer: Task<Void, Never>
-    private let writer: LogWriter?
-
-    init(writer: LogWriter?, output: @escaping @Sendable (Data) -> Void, secrets: [String], logStream: LogStream? = nil) {
-        let (stream, continuation) = AsyncStream<Data>.makeStream()
-        self.continuation = continuation
-        self.writer = writer
-        consumer = Task {
-            var sanitizer = LogSanitizer()
-            // The screen, and so an agent's context, gets the same redaction as the archive.
-            var redactor = SecretRedactor(secrets: secrets)
-            for await chunk in stream {
-                await writer?.write(chunk)
-                let shown = redactor.process(sanitizer.clean(chunk))
-                if !shown.isEmpty { output(shown); logStream?.add(shown) }
-            }
-            let rest = redactor.flush()
-            if !rest.isEmpty { output(rest); logStream?.add(rest) }
-        }
-    }
-
-    func add(_ chunk: Data) { continuation.yield(chunk) }
-    func close() async {
-        continuation.finish()
-        await consumer.value
-    }
-    func complete() async { _ = try? await writer?.finish(complete: true) }
-    func abandon() async { _ = try? await writer?.finish(complete: false) }
 }

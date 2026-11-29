@@ -1,5 +1,13 @@
 # LOG
 
+## 0.18.0 (2026-11-29)
+
+- A box that lacks a program a job needs can now be fixed from the Destinations card. When a job on a box ends with `exec: uv: not found`, RMJ notes it for that box and image, the card lists it as missing, and a new **Rebuild image** button rebuilds the image with the program added. RMJ knows how to install pnpm, yarn, bun, uv and the common apt tools; for anything else it asks once for the install line and keeps it in `rules.json` under `install`, so every later rebuild includes it.
+- `requires` entries may name one image (`rx-node:uv`) instead of every image on the box, and `install` gives the line that installs an entry. Rebuild image touches only the toolchain images: running jobs and runners are left alone.
+- The card no longer tells you to edit a Dockerfile by hand.
+- `--to local` now simply runs the job on this Mac. Before, it logged `unknown destination local` as the reason.
+- Saving `rules.json` is now serialized, so an edit in the app and a note written by a job cannot overwrite each other.
+
 ## 0.17.5 (2026-11-29)
 
 - `pnpm` commands now run on a box. The Node image (`rx-node`) held only Node and bun, so `pnpm build` or `pnpm typecheck` in a repo routed to a box ended at once with `exec: pnpm: not found`, exit 127. The image now enables corepack, so each repo gets the pnpm version its `packageManager` field pins, and Setup checks that `pnpm` is present. A box with an older `rx-node` image rebuilds it the next time you run Setup.

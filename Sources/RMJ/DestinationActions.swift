@@ -46,6 +46,56 @@ enum DestinationActions {
         }
     }
 
+    /// The card's "Rebuild image": makes every program the box lacks part of its image, then runs the same Set up / repair as Settings.
+    /// RMJ's own recipe installs a program it knows; for any other it asks once for the install line and keeps it in rules.json.
+    static func repairImages(_ card: DestinationCardPresentation) {
+        Task {
+            let store = RulesStore(home: RMJHome())
+            guard let shown = store.load().rules?.destinations[card.name] else { return alert("Cannot set up", "The rules file is not valid.") }
+            guard confirm("Rebuild the toolchain images on \(card.name)?", "Runs Set up / repair from this Mac over the tailnet: images that lack a required program or whose Dockerfile changed are rebuilt on the box (a few minutes). Running jobs and runners are not touched.", button: "Rebuild") else { return }
+            // The name may have been given to another box while the dialog was open: only the one the card showed is rebuilt.
+            guard case .valid(var rules, fingerprint: let fingerprint) = store.load(), var config = rules.destinations[card.name],
+                  config.peerID == shown.peerID, config.tenant == shown.tenant else { return alert("Cannot set up", "The rules changed while you decided. Open the card again.") }
+            var changed = false
+            for gap in card.missingTools {
+                for program in gap.programs where !BuildEnvironments.tools(for: gap.image).contains(program) {
+                    let entry = "\(gap.image):\(program)"
+                    var requires = config.requires ?? []
+                    if !requires.contains(entry), !requires.contains(program) { requires.append(entry); config.requires = requires; changed = true }
+                    let key = requires.contains(entry) ? entry : program
+                    guard config.install?[key] == nil, ImageRecipes.recipe(for: program, image: gap.image) == nil else { continue }
+                    guard let line = installLine(for: program, image: gap.image) else { return }
+                    config.install = (config.install ?? [:]).merging([key: line]) { $1 }
+                    changed = true
+                }
+            }
+            if changed {
+                rules.destinations[card.name] = config
+                do { try store.save(rules, expected: fingerprint) } catch { return alert("Cannot save the rules", "\(error)") }
+            }
+            guard let current = store.load().rules else { return alert("Cannot set up", "The rules file is not valid.") }
+            let report = await DestinationSetup.repair(card.name, rules: current, home: RMJHome(), tailnet: await TailnetState.read(), imagesOnly: true)
+            let lines = report.steps.filter { $0.outcome != .unchanged }.map { "\($0.name): \($0.detail)" }.joined(separator: "\n")
+            alert(report.isReady ? "\(card.name) is up to date" : "Not ready", lines.isEmpty ? "Nothing needed changing." : lines)
+        }
+    }
+
+    /// One Dockerfile line, run as root, that installs `program`; nil when the user cancels or gives something unusable.
+    private static func installLine(for program: String, image: String) -> String? {
+        let prompt = NSAlert()
+        prompt.messageText = "How is \(program) installed in \(image)?"
+        prompt.informativeText = "RMJ has no recipe for it. Give one shell command that installs it, for example: apt-get update && apt-get install -y <package>. RMJ runs it as root when it rebuilds the image and keeps it in rules.json."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
+        prompt.accessoryView = field
+        prompt.addButton(withTitle: "Rebuild")
+        prompt.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard prompt.runModal() == .alertFirstButtonReturn else { return nil }
+        let line = field.stringValue.trimmingCharacters(in: .whitespaces)
+        guard ImageRecipes.isInstallLine(line) else { alert("Not a usable line", "It must be one line of plain text, at most 500 characters."); return nil }
+        return line
+    }
+
     private static func availableAddress(_ ops: DestinationOps) async -> String? {
         let tailnet = await TailnetState.read()
         guard case .online(let address) = DestinationResolver.resolve(DestinationTarget(alias: ops.config.sshAlias, peerID: ops.config.peerID), in: tailnet) else { return nil }

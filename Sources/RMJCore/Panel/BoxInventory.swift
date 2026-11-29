@@ -56,4 +56,9 @@ public extension Rules {
     func images(for destination: String) -> [String] {
         Array(Set(rules.filter { $0.to.contains(destination) }.compactMap(\.image))).sorted()
     }
+
+    /// The same, plus the image each routed rule's profile runs (a rule with a profile has no `image` of its own).
+    func images(for destination: String, profiles: ProfileStore) -> [String] {
+        Array(Set(images(for: destination) + rules.filter { $0.to.contains(destination) }.compactMap(\.profile).compactMap(profiles.image))).sorted()
+    }
 }

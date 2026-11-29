@@ -82,6 +82,19 @@ public struct DestinationSetup: Sendable {
         }
     }
 
+    /// Only the toolchain images: build or rebuild what is missing or stale, then look inside each. Runners are not touched.
+    public func runImages() async -> Report {
+        var report = Report()
+        report.steps.append(await prerequisites())
+        guard report.isReady, config.roles.contains("rx") else { return report }
+        let built = await imageSteps()
+        report.steps += built
+        if !built.contains(where: { $0.name == "images" && $0.outcome == .failed }) {
+            report.steps += await toolSteps(skipping: Set(built.filter { $0.outcome == .failed }.map(\.name)))
+        }
+        return report
+    }
+
     public func run() async -> Report {
         var report = Report()
         report.steps.append(await prerequisites())
@@ -104,8 +117,8 @@ public struct DestinationSetup: Sendable {
 
     private func prerequisites() async -> Step {
         let required = config.requires ?? []
-        if let bad = required.first(where: { !DestinationConfig.isProgramName($0) }) {
-            return Step(name: "tools", outcome: .failed, detail: "requires entry \"\(bad)\" is not a program name", hint: "Fix requires in rules.json")
+        if let bad = required.first(where: { DestinationConfig.requirement($0) == nil }) {
+            return Step(name: "tools", outcome: .failed, detail: "requires entry \"\(bad)\" is not a program name or image:program", hint: "Fix requires in rules.json")
         }
         // Jobs run in containers: the box itself needs docker and rsync, nothing else of a job's toolchain.
         do {
@@ -125,8 +138,10 @@ public struct DestinationSetup: Sendable {
             return [Step(name: "images", outcome: .failed, detail: "\(error)", hint: nil)]
         }
         let wanted = neededImages.sorted().filter { $0.hasPrefix("rx-") }
-        let dockerfiles = Dictionary(uniqueKeysWithValues: wanted.compactMap { image in
-            images.flatMap { try? Data(contentsOf: $0.appendingPathComponent("\(image.dropFirst(3))/Dockerfile")) }.map { (image, $0) }
+        // A required program with no recipe is left to the tools step below, which looks inside the image and fails only if it is really absent.
+        let dockerfiles = Dictionary(uniqueKeysWithValues: wanted.compactMap { image -> (String, Data)? in
+            guard let shipped = images.flatMap({ try? Data(contentsOf: $0.appendingPathComponent("\(image.dropFirst(3))/Dockerfile")) }) else { return nil }
+            return (image, ImageRecipes.apply(shipped, extras: ImageRecipes.extras(for: image, config: config).found))
         })
         let labels: [String: String]
         do { labels = try await RunnerImages.fingerprints(of: wanted.filter { present.contains($0) && dockerfiles[$0] != nil }, shell: shell) } catch {
@@ -173,7 +188,7 @@ public struct DestinationSetup: Sendable {
                 steps.append(missing.isEmpty
                     ? Step(name: name, outcome: .unchanged, detail: "\(programs.joined(separator: ", ")) present", hint: nil)
                     : Step(name: name, outcome: .failed, detail: "missing in \(image): \(missing.joined(separator: ", "))",
-                           hint: "Add them to the Dockerfile of \(image) (Support/box/images) and run Setup again; RMJ rebuilds an image whose Dockerfile changed"))
+                           hint: "Run Setup again: RMJ rebuilds \(image) with a recipe for each program it knows, or the line you give under install in rules.json"))
             } catch {
                 steps.append(Step(name: name, outcome: .failed, detail: "\(error)", hint: "Check ssh to the box"))
             }
