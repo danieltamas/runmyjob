@@ -98,6 +98,10 @@ public struct Router: Sendable {
         let chain: [String]
         var matched: Rule?
         if let forced = request.destination {
+            if forced == "local" {
+                log.append("--to local: rules skipped")
+                return local("forced", tenant: tenant)
+            }
             chain = [forced]
             log.append("--to \(forced): rules skipped, the tenant deny still applies")
         } else {
