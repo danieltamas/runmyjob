@@ -1,5 +1,9 @@
 # LOG
 
+## 0.18.2 (2026-12-11)
+
+- RMJ no longer burns 30 to 45% of a CPU core while it sits in the menu bar. The glow on the "Star on GitHub" button and the turning fan icon on a box card were SwiftUI loops that re-drew the whole panel on every screen frame, even with the panel closed. Both now run as Core Animation loops, and the glow stops while the panel is hidden or Reduce Motion is on. An idle RMJ now sits at 1 to 4%.
+
 ## 0.18.1 (2026-11-29)
 
 - After **Rebuild image**, the card reads the box again at once. Before, a rebuilt box kept saying "missing pnpm" for up to five minutes, so the button looked as if it had done nothing.
