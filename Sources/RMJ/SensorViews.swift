@@ -1,3 +1,4 @@
+import AppKit
 import RMJCore
 import SwiftUI
 
@@ -41,24 +42,75 @@ struct SensorGlyph: View {
     let chip: SensorChip
     /// The panel is on screen: a fan that turns while nobody looks would only cost battery.
     let visible: Bool
-    @State private var turned = false
+    @Environment(\.stillImage) private var stillImage
 
-    private var spins: Bool { chip.spinning && visible }
+    private var tint: Color { chip.tone == .plain ? Theme.textTertiary : Theme.color(chip.tone) }
 
     var body: some View {
-        Image(systemName: SensorIcon.symbol(chip.id))
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(chip.tone == .plain ? Theme.textTertiary : Theme.color(chip.tone))
-            .rotationEffect(.degrees(turned ? 360 : 0))
-            .onAppear { turn(spins) }
-            .onChange(of: spins) { _, now in turn(now) }
-            .frame(width: 13)
-            .help([SensorIcon.title(chip.id), chip.detail].compactMap { $0 }.joined(separator: " "))
+        // The turn is a Core Animation loop: a SwiftUI repeating animation re-lays-out the whole panel every frame.
+        Group {
+            if chip.spinning && visible && !stillImage {
+                SpinLayer(symbol: SensorIcon.symbol(chip.id), color: NSColor(tint)).frame(width: 13, height: 13)
+            } else {
+                Image(systemName: SensorIcon.symbol(chip.id))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 13)
+            }
+        }
+        .help([SensorIcon.title(chip.id), chip.detail].compactMap { $0 }.joined(separator: " "))
+    }
+}
+
+private struct SpinLayer: NSViewRepresentable {
+    let symbol: String
+    let color: NSColor
+
+    func makeNSView(context: Context) -> SpinView { SpinView() }
+    func updateNSView(_ view: SpinView, context: Context) { view.show(symbol: symbol, color: color) }
+}
+
+final class SpinView: NSView {
+    private let glyph = CALayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(glyph)
+        glyph.contentsGravity = .center
+        glyph.add(Self.turn, forKey: "turn")
     }
 
-    private func turn(_ on: Bool) {
-        if on { withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) { turned = true } }
-        else { withAnimation(nil) { turned = false } }
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glyph.bounds = bounds
+        glyph.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        glyph.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
+    }
+
+    func show(symbol: String, color: NSColor) {
+        let configuration = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
+            .applying(.init(paletteColors: [color]))
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glyph.contents = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        CATransaction.commit()
+    }
+
+    /// A clockwise turn in a layer that is not flipped.
+    private static var turn: CAAnimation {
+        let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+        turn.fromValue = 0
+        turn.toValue = -2 * Double.pi
+        turn.duration = 2.4
+        turn.repeatCount = .infinity
+        return turn
     }
 }
 
