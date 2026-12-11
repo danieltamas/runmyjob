@@ -207,11 +207,11 @@ Also by the same maker, all MIT, all free:
 <tr>
 <td align="center" width="33%"><a href="https://github.com/danieltamas/macmax"><img src="https://raw.githubusercontent.com/danieltamas/registry/main/thumbs/macmax.png" width="64" alt="MacMax"></a><br><b><a href="https://github.com/danieltamas/macmax">MacMax</a></b><br><sub>Why is my Mac slow? One answer, from the menu bar.</sub></td>
 <td align="center" width="33%"><a href="https://github.com/danieltamas/bton"><img src="https://raw.githubusercontent.com/danieltamas/registry/main/thumbs/bton.png" width="64" alt="Bton"></a><br><b><a href="https://github.com/danieltamas/bton">Bton</a></b><br><sub>Pull requests that move themselves.</sub></td>
-<td align="center" width="33%"><a href="https://github.com/danieltamas/agencil"><img src="https://raw.githubusercontent.com/danieltamas/registry/main/thumbs/agencil.png" width="64" alt="Agencil"></a><br><b><a href="https://github.com/danieltamas/agencil">Agencil</a></b><br><sub>A council of coding agents, on your own subscriptions.</sub></td>
+<td align="center" width="33%"><a href="https://github.com/danieltamas/run.dev"><img src="https://raw.githubusercontent.com/danieltamas/registry/main/thumbs/rundev.png" width="64" alt="Run.dev"></a><br><b><a href="https://github.com/danieltamas/run.dev">Run.dev</a></b><br><sub>Every local service, one menu bar.</sub></td>
 </tr>
 <tr>
+<td align="center" width="33%"><a href="https://github.com/danieltamas/agencil"><img src="https://raw.githubusercontent.com/danieltamas/registry/main/thumbs/agencil.png" width="64" alt="Agencil"></a><br><b><a href="https://github.com/danieltamas/agencil">Agencil</a></b><br><sub>A council of coding agents, on your own subscriptions.</sub></td>
 <td align="center" width="33%"><a href="https://github.com/danieltamas/axon"><img src="https://raw.githubusercontent.com/danieltamas/registry/main/thumbs/axon.png" width="64" alt="Axon"></a><br><b><a href="https://github.com/danieltamas/axon">Axon</a></b><br><sub>Your coding agents, on one bus.</sub></td>
-<td align="center" width="33%"><a href="https://github.com/danieltamas/run.dev"><img src="https://raw.githubusercontent.com/danieltamas/registry/main/thumbs/rundev.png" width="64" alt="Run.dev"></a><br><b><a href="https://github.com/danieltamas/run.dev">Run.dev</a></b><br><sub>Every local service, one dashboard.</sub></td>
 <td align="center" width="33%"><a href="https://github.com/danieltamas/cloak"><img src="https://raw.githubusercontent.com/danieltamas/registry/main/thumbs/cloak.png" width="64" alt="Cloak"></a><br><b><a href="https://github.com/danieltamas/cloak">Cloak</a></b><br><sub>Keep .env secrets away from AI agents.</sub></td>
 </tr>
 </table>
