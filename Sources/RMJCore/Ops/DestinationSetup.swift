@@ -47,6 +47,7 @@ public struct DestinationSetup: Sendable {
     private let config: DestinationConfig
     private let stack: URL?
     private let images: URL?
+    private let userImages: URL?
     private let neededImages: [String]
     private let tokens: [String: String]
     private let registrations: (@Sendable () async throws -> [GitHubRunner])?
@@ -55,7 +56,7 @@ public struct DestinationSetup: Sendable {
     private let registrationWait: Duration
 
     /// `neededImages` are the `rx-*` images the rules route to this destination.
-    public init(shell: OpsShell, name: String, config: DestinationConfig, stack: URL?, images: URL?, neededImages: [String],
+    public init(shell: OpsShell, name: String, config: DestinationConfig, stack: URL?, images: URL?, userImages: URL? = nil, neededImages: [String],
                 tokens: [String: String], registrations: (@Sendable () async throws -> [GitHubRunner])? = nil,
                 registrationWait: Duration = .seconds(90), settle: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
                 notice: @escaping @Sendable (String) -> Void = { _ in }) {
@@ -64,6 +65,7 @@ public struct DestinationSetup: Sendable {
         self.config = config
         self.stack = stack
         self.images = images
+        self.userImages = userImages
         self.neededImages = neededImages
         self.tokens = tokens
         self.registrations = registrations
@@ -132,39 +134,65 @@ public struct DestinationSetup: Sendable {
         }
     }
 
+    /// The images Setup looks after: every `rx-*` one and any other a rule names, except the runner stack's own `gh-runner*`.
+    /// An image that is not `rx-*` is built only from a Dockerfile the user saved; without one it must already be on the box.
+    private var wanted: [String] {
+        neededImages.sorted().filter { $0.hasPrefix("rx-") || (ImageDockerfiles.isImageName($0) && !$0.hasPrefix("gh-runner")) }
+    }
+
+    private enum Recipe { case found(Data), none, unreadable }
+
+    private func recipe(for image: String) -> Recipe {
+        let own = userImages.flatMap { ImageDockerfiles.userFile(for: image, in: $0) }
+        if let own, FileManager.default.fileExists(atPath: own.path) {
+            guard let data = try? Data(contentsOf: own) else { return .unreadable }
+            // Extra programs a destination requires are appended to the toolchain images only; a user's own image is built as written.
+            return .found(image.hasPrefix("rx-") ? ImageRecipes.apply(data, extras: ImageRecipes.extras(for: image, config: config).found) : data)
+        }
+        guard let shipped = images.flatMap({ ImageDockerfiles.shippedFile(for: image, in: $0) }), let data = try? Data(contentsOf: shipped) else { return .none }
+        return .found(ImageRecipes.apply(data, extras: ImageRecipes.extras(for: image, config: config).found))
+    }
+
     private func imageSteps() async -> [Step] {
+        let wanted = self.wanted
         let present: Set<String>
-        do { present = Set(try await RunnerImages.list(shell: shell).map(\.repository)) } catch {
+        do {
+            var names = Set<String>()
+            for info in try await RunnerImages.list(shell: shell) { names.formUnion([info.repository, "\(info.repository):\(info.tag)"]) }
+            if wanted.contains(where: { !$0.hasPrefix("rx-") }) { names.formUnion(try await RunnerImages.present(shell: shell)) }
+            present = names
+        } catch {
             return [Step(name: "images", outcome: .failed, detail: "\(error)", hint: nil)]
         }
-        let wanted = neededImages.sorted().filter { $0.hasPrefix("rx-") }
         // A required program with no recipe is left to the tools step below, which looks inside the image and fails only if it is really absent.
-        let dockerfiles = Dictionary(uniqueKeysWithValues: wanted.compactMap { image -> (String, Data)? in
-            guard let shipped = images.flatMap({ try? Data(contentsOf: $0.appendingPathComponent("\(image.dropFirst(3))/Dockerfile")) }) else { return nil }
-            return (image, ImageRecipes.apply(shipped, extras: ImageRecipes.extras(for: image, config: config).found))
-        })
+        let recipes = Dictionary(uniqueKeysWithValues: wanted.map { ($0, recipe(for: $0)) })
+        let dockerfiles = recipes.compactMapValues { recipe -> Data? in if case .found(let data) = recipe { return data } else { return nil } }
         let labels: [String: String]
         do { labels = try await RunnerImages.fingerprints(of: wanted.filter { present.contains($0) && dockerfiles[$0] != nil }, shell: shell) } catch {
             return [Step(name: "images", outcome: .failed, detail: "\(error)", hint: nil)]
         }
         var steps: [Step] = []
         for image in wanted {
-            let short = String(image.dropFirst(3))
+            if case .unreadable? = recipes[image] {
+                steps.append(Step(name: image, outcome: .failed, detail: "the Dockerfile of \(image) cannot be read", hint: "Check ~/.rmj/images permissions, or save it again from the box card (Edit Dockerfile)"))
+                continue
+            }
             let outdated = present.contains(image) && dockerfiles[image].map { labels[image] != RunnerImages.fingerprint($0) } == true
             if present.contains(image), !outdated {
-                steps.append(Step(name: image, outcome: .unchanged, detail: "image present", hint: nil))
+                if image.hasPrefix("rx-") || dockerfiles[image] != nil { steps.append(Step(name: image, outcome: .unchanged, detail: "image present", hint: nil)) }
                 continue
             }
             guard let data = dockerfiles[image] else {
-                steps.append(Step(name: image, outcome: .failed, detail: "no Dockerfile for \(image) ships with RMJ", hint: "Build \(image) on the box by hand"))
+                steps.append(Step(name: image, outcome: .failed, detail: image.hasPrefix("rx-") ? "no Dockerfile for \(image) ships with RMJ" : "\(image) is not on the box and has no Dockerfile",
+                                  hint: "Open the box card, press Edit Dockerfile on \(image), save it, and run Setup again"))
                 continue
             }
             notice("building \(image) on \(name)...")
             do {
-                try await RunnerImages.build(name: short, dockerfile: data, shell: shell)
+                try await RunnerImages.build(image: image, dockerfile: data, shell: shell)
                 steps.append(Step(name: image, outcome: .changed, detail: outdated ? "rebuilt: its Dockerfile changed" : "built", hint: nil))
             } catch {
-                steps.append(Step(name: image, outcome: .failed, detail: "\(error)", hint: nil))
+                steps.append(Step(name: image, outcome: .failed, detail: "\(error)", hint: "Fix the Dockerfile of \(image) (box card, Edit Dockerfile) and run Setup again"))
             }
         }
         return steps

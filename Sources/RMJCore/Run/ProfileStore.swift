@@ -7,6 +7,9 @@ public struct ProfileStore: Sendable {
 
     public init(home: RMJHome) { directory = home.url.appendingPathComponent("profiles", isDirectory: true) }
 
+    /// Dockerfiles the user wrote for the images their rules and profiles name: `<home>/images/<name>/Dockerfile`.
+    public var imagesDirectory: URL { directory.deletingLastPathComponent().appendingPathComponent("images", isDirectory: true) }
+
     /// Plain names only, so a profile name never walks out of the directory.
     private func file(_ name: String, suffix: String) -> URL? {
         guard !name.isEmpty, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }), !name.hasPrefix(".") else { return nil }

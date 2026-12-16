@@ -45,7 +45,27 @@ public enum RunnerImages {
         guard !name.isEmpty, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-".contains($0)) }) else {
             throw RunnerStackDeployer.Failure.remote("bad image name")
         }
-        let output = try await shell.run("docker build --label \(fingerprintLabel)=\(fingerprint(dockerfile)) -t rx-\(name) -", input: dockerfile, timeout: .seconds(3600))
+        try await build(image: "rx-\(name)", dockerfile: dockerfile, shell: shell)
+    }
+
+    /// Builds `image` (any plain image name, with or without a tag) the same way.
+    public static func build(image: String, dockerfile: Data, shell: OpsShell) async throws {
+        guard ImageDockerfiles.isImageName(image) else { throw RunnerStackDeployer.Failure.remote("bad image name") }
+        let output = try await shell.run("docker build --label \(fingerprintLabel)=\(fingerprint(dockerfile)) -t \(image) -", input: dockerfile, timeout: .seconds(3600))
         guard output.status == 0 else { throw RunnerStackDeployer.Failure.remote("docker build exited \(output.status)") }
+    }
+
+    /// Every image on the destination as `repository:tag`, plus the bare repository for a `:latest` one.
+    public static func present(shell: OpsShell) async throws -> Set<String> {
+        let output = try await shell.run("docker images --format '{{.Repository}}:{{.Tag}}'", input: nil, timeout: .seconds(30))
+        guard output.status == 0 else { throw RunnerStackDeployer.Failure.remote("docker images exited \(output.status)") }
+        var names = Set<String>()
+        for line in String(decoding: output.stdout, as: UTF8.self).split(separator: "\n") {
+            let image = GitHubText.clean(String(line))
+            names.insert(image)
+            // An image named without a tag means `:latest`, as routing reads it.
+            if image.hasSuffix(":latest"), let colon = image.lastIndex(of: ":") { names.insert(String(image[..<colon])) }
+        }
+        return names
     }
 }

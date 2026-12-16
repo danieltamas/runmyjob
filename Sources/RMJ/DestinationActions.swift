@@ -11,7 +11,7 @@ enum DestinationActions {
         case .prune:
             Task { await prune(card) }
         case .rebuild:
-            Task { await rebuild(card) }
+            Task { await rebuild(card, model: model) }
         }
     }
 
@@ -35,20 +35,22 @@ enum DestinationActions {
         }
     }
 
-    private static func rebuild(_ card: DestinationCardPresentation) async {
+    private static func rebuild(_ card: DestinationCardPresentation, model: PanelModel) async {
         guard let ops = ops(card), let address = await availableAddress(ops) else { return alert("Cannot rebuild", "\(card.name) is not reachable on the tailnet.") }
-        guard confirm("Rebuild the runner images on \(card.name)?", "Runs docker compose build in \(ops.config.home)/infra/gh-runners. Running runners keep their image until they are recreated.", button: "Rebuild") else { return }
+        guard confirm("Rebuild the images on \(card.name)?", "Runs docker compose build in \(ops.config.home)/infra/gh-runners, then builds any toolchain image the box lacks or whose Dockerfile changed. Running runners keep their image until they are recreated.", button: "Rebuild") else { return }
+        // A box with no runner stack (only toolchain images) still gets its images: the two steps do not depend on each other.
         do {
             try await ops.rebuildImages(shell: SSHOpsShell(address: address, alias: ops.config.sshAlias))
-            alert("Images rebuilt", "The next recreate of a runner uses them.")
+            alert("Runner images rebuilt", "The next recreate of a runner uses them. Now the toolchain images.")
         } catch {
-            alert("Rebuild failed", "\(error)")
+            alert("Runner image rebuild failed", "\(error)\n\nThe toolchain images are rebuilt next.")
         }
+        repairImages(card, model: model, confirmFirst: false, confirmed: ops.config)
     }
 
     /// The card's "Rebuild image": makes every program the box lacks part of its image, then runs the same Set up / repair as Settings.
     /// RMJ's own recipe installs a program it knows; for any other it asks once for the install line and keeps it in rules.json.
-    static func repairImages(_ card: DestinationCardPresentation, model: PanelModel) {
+    static func repairImages(_ card: DestinationCardPresentation, model: PanelModel, confirmFirst: Bool = true, confirmed: DestinationConfig? = nil) {
         // Set before anything can suspend, so a second press while this one waits or builds does nothing.
         guard model.imageWork[card.name] == nil else { return }
         model.imageWork[card.name] = "Waiting for your answer..."
@@ -56,8 +58,8 @@ enum DestinationActions {
         Task {
             defer { model.imageWork[name] = nil }
             let store = RulesStore(home: RMJHome())
-            guard let shown = store.load().rules?.destinations[card.name] else { return alert("Cannot set up", "The rules file is not valid.") }
-            guard confirm("Rebuild the toolchain images on \(card.name)?", "Runs Set up / repair from this Mac over the tailnet: images that lack a required program or whose Dockerfile changed are rebuilt on the box (a few minutes). Running jobs and runners are not touched.", button: "Rebuild") else { return }
+            guard let shown = confirmed ?? store.load().rules?.destinations[card.name] else { return alert("Cannot set up", "The rules file is not valid.") }
+            guard !confirmFirst || confirm("Rebuild the toolchain images on \(card.name)?", "Runs Set up / repair from this Mac over the tailnet: images that lack a required program or whose Dockerfile changed are rebuilt on the box (a few minutes). Running jobs and runners are not touched.", button: "Rebuild") else { return }
             // The name may have been given to another box while the dialog was open: only the one the card showed is rebuilt.
             guard case .valid(var rules, fingerprint: let fingerprint) = store.load(), var config = rules.destinations[card.name],
                   config.peerID == shown.peerID, config.tenant == shown.tenant else { return alert("Cannot set up", "The rules changed while you decided. Open the card again.") }
@@ -85,7 +87,7 @@ enum DestinationActions {
                                                        notice: { text in Task { @MainActor in if model.imageWork[name] != nil { model.imageWork[name] = text } } })
             model.imageWork[name] = nil
             model.reprobe(name)
-            let lines = report.steps.filter { $0.outcome != .unchanged }.map { "\($0.name): \($0.detail)" }.joined(separator: "\n")
+            let lines = report.steps.filter { $0.outcome != .unchanged }.map { "\($0.name): \($0.detail)" + ($0.outcome == .failed ? ($0.hint.map { ". \($0)" } ?? "") : "") }.joined(separator: "\n")
             alert(report.isReady ? "\(card.name) is up to date" : "Not ready", lines.isEmpty ? "Nothing needed changing." : lines)
         }
     }

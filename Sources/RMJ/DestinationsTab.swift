@@ -102,7 +102,7 @@ struct DestinationCard: View {
             if !card.runners.isEmpty {
                 section("Runners") { ForEach(card.runners, id: \.name) { runner($0) } }
             }
-            if !card.images.isEmpty || card.otherImages > 0 { section("Images (\(card.images.count))") { images } }
+            if !card.images.isEmpty || card.otherImages > 0 || !card.absentImages.isEmpty { section("Images (\(card.images.count))") { images } }
             footer
         }
     }
@@ -131,6 +131,9 @@ struct DestinationCard: View {
                 if let summary = BuildEnvironments.catalog.first(where: { $0.image == image.label })?.summary {
                     Text(summary).font(.meta).foregroundStyle(Theme.textTertiary).lineLimit(1)
                 }
+                if let buildable = card.buildableImages.first(where: { image.label == $0 }) ?? card.buildableImages.first(where: { image.label == "\($0):latest" }) {
+                    LinkButton(title: "Edit Dockerfile") { DockerfileEditor.edit(buildable, card: card, model: model) }
+                }
                 if let gap = card.missingTools.first(where: { $0.image == image.label }) {
                     Text("missing in the image: \(gap.programs.joined(separator: ", ")). The box has an older build of this image.")
                         .font(.meta).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
@@ -141,6 +144,21 @@ struct DestinationCard: View {
                         LinkButton(title: "Rebuild image") { DestinationActions.repairImages(card, model: model) }
                     }
                 }
+            }
+        }
+        ForEach(card.absentImages, id: \.self) { image in
+            VStack(alignment: .leading, spacing: 1) {
+                Text(image).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.textSecondary).lineLimit(1).truncationMode(.middle)
+                Text("not on this box: the rules send jobs to it here.").font(.meta).foregroundStyle(Theme.warn)
+                LinkButton(title: "Edit Dockerfile") { DockerfileEditor.edit(image, card: card, model: model) }
+            }
+        }
+        if !card.absentImages.isEmpty {
+            if let work = model.imageWork[card.name] {
+                Text(work + " This can take several minutes; the card updates when it ends.")
+                    .font(.meta).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                LinkButton(title: "Build missing images") { DestinationActions.repairImages(card, model: model) }
             }
         }
         if card.otherImages > 0 {

@@ -15,7 +15,7 @@ extension DestinationSetup {
         let targets = config.runnerTargets ?? []
         let tokens = DestinationOps.tokens(targets, home: home)
         let setup = DestinationSetup(shell: SSHOpsShell(address: address, alias: config.sshAlias), name: name, config: config,
-                                     stack: SupportFiles.locate("runner-stack", environment: environment), images: SupportFiles.locate("box/images", environment: environment),
+                                     stack: SupportFiles.locate("runner-stack", environment: environment), images: SupportFiles.locate("box/images", environment: environment), userImages: home.url.appendingPathComponent("images", isDirectory: true),
                                      neededImages: rules.images(for: name, profiles: ProfileStore(home: home)), tokens: tokens,
                                      registrations: registrations(api: api, targets: targets, tokens: tokens), notice: notice)
         return imagesOnly ? await setup.runImages() : await setup.run()

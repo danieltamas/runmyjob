@@ -76,8 +76,14 @@ public struct DestinationLoader: Sendable {
             let images = Self.relevantImages(probes[name]?.images.value ?? [], routed: rules.images(for: name) + Self.profileImages(rules, destination: name, profiles: profiles))
             return DestinationCardInput(name: name, config: config, availability: availability, probe: probes[name],
                                         runners: (runners[name] ?? []).map { Self.runner($0, registered: registrations[name]) }, rxJobs: live,
-                                        images: images.shown, otherImages: images.other, history: histories[name] ?? [])
+                                        images: images.shown, otherImages: images.other,
+                                        routedImages: Self.buildableImages(rules.images(for: name) + Self.profileImages(rules, destination: name, profiles: profiles)), history: histories[name] ?? [])
         }
+    }
+
+    /// The images Setup looks after on a box: `rx-*`, and any other the rules name except the runner stack's own `gh-runner*`. Sorted, once each.
+    static func buildableImages(_ routed: [String]) -> [String] {
+        Array(Set(routed.filter { $0.hasPrefix("rx-") || (ImageDockerfiles.isImageName($0) && !$0.hasPrefix("gh-runner")) })).sorted()
     }
 
     /// The images the profiles of rules routed to `destination` run (a rule with a profile has no `image` of its own).

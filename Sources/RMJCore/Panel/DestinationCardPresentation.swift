@@ -37,13 +37,15 @@ public struct DestinationCardInput: Sendable {
     public var images: [String]
     /// Images on the box that RMJ has no reason to show: counted, not listed.
     public var otherImages: Int
+    /// The images RMJ builds that the rules send here (`rx-*`, or any with a Dockerfile of the user's): the ones the box lacks are listed with a way to build them.
+    public var routedImages: [String]
     public var pollInterval: TimeInterval
     /// The last probes, oldest first, for the sensor rates and sparklines; `probe` stays the newest.
     public var history: [DestinationProbeResult]
 
     public init(name: String, config: DestinationConfig, availability: Availability, probe: DestinationProbeResult? = nil,
                 runners: [Runner] = [], staleRegistrations: Int = 0, latestRunner: (version: String, servedUntil: String?)? = nil,
-                rxJobs: [JobRecord] = [], images: [String] = [], otherImages: Int = 0, pollInterval: TimeInterval = 30,
+                rxJobs: [JobRecord] = [], images: [String] = [], otherImages: Int = 0, routedImages: [String] = [], pollInterval: TimeInterval = 30,
                 history: [DestinationProbeResult] = []) {
         self.name = name
         self.config = config
@@ -55,6 +57,7 @@ public struct DestinationCardInput: Sendable {
         self.rxJobs = rxJobs
         self.images = images
         self.otherImages = otherImages
+        self.routedImages = routedImages
         self.pollInterval = pollInterval
         self.history = history
     }
@@ -101,6 +104,10 @@ public struct DestinationCardPresentation: Sendable, Equatable {
     public let runners: [RunnerLine]
     public let images: [Line]
     public let otherImages: Int
+    /// Routed buildable images the last probe did not find on the box; empty when the box could not list its images.
+    public let absentImages: [String]
+    /// Every image here RMJ builds, present or not: each gets an "Edit Dockerfile".
+    public let buildableImages: [String]
     /// Programs the images used here lack, as the last probe found them.
     public let missingTools: [MissingTools]
     public let lastProbe: String
@@ -123,6 +130,12 @@ public struct DestinationCardPresentation: Sendable, Equatable {
         runners = input.runners.map { Self.runnerLine($0, latest: input.latestRunner, online: online) }
         images = input.images.map { Line(label: $0, value: "", tone: .plain, stale: nil) }
         otherImages = input.otherImages
+        buildableImages = input.routedImages
+        absentImages = input.probe?.images.value.map { present in
+            let names = Set(present)
+            // Routing accepts an untagged image only as `:latest`, so another tag does not count as present.
+            return input.routedImages.filter { !names.contains($0) && !names.contains("\($0):latest") }
+        } ?? []
         missingTools = input.probe?.missingTools ?? []
         lastProbe = input.probe.map { "probed \(PanelFormat.age(now.timeIntervalSince($0.probedAt)))" } ?? "never probed"
         let reason = Self.offlineReason(input.availability)
