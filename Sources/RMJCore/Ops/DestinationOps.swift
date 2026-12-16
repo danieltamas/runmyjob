@@ -72,18 +72,24 @@ public struct DestinationLoader: Sendable {
             var availability = DestinationResolver.resolve(DestinationTarget(alias: config.sshAlias, peerID: config.peerID), in: tailnet)
             // The tailnet only says the peer is up; a box whose stream or probe fails over ssh is not answering.
             if availability.isAvailable, let probe = probes[name], !probe.availability.isAvailable { availability = probe.availability }
+            let routed = Self.buildableImages(rules.images(for: name) + Self.profileImages(rules, destination: name, profiles: profiles))
             let live = jobs.filter { $0.destination == name && $0.github == nil && ($0.state == .running || $0.state == .syncing) }
             let images = Self.relevantImages(probes[name]?.images.value ?? [], routed: rules.images(for: name) + Self.profileImages(rules, destination: name, profiles: profiles))
             return DestinationCardInput(name: name, config: config, availability: availability, probe: probes[name],
                                         runners: (runners[name] ?? []).map { Self.runner($0, registered: registrations[name]) }, rxJobs: live,
                                         images: images.shown, otherImages: images.other,
-                                        routedImages: Self.buildableImages(rules.images(for: name) + Self.profileImages(rules, destination: name, profiles: profiles)), history: histories[name] ?? [])
+                                        routedImages: routed, managedImages: Self.managed(routed, profiles: profiles), history: histories[name] ?? [])
         }
     }
 
-    /// The images Setup looks after on a box: `rx-*`, and any other the rules name except the runner stack's own `gh-runner*`. Sorted, once each.
+    /// The images a box card can show an Edit Dockerfile for: `rx-*`, and any other the rules name except the runner stack's own `gh-runner*`. Sorted, once each.
     static func buildableImages(_ routed: [String]) -> [String] {
         Array(Set(routed.filter { $0.hasPrefix("rx-") || (ImageDockerfiles.isImageName($0) && !$0.hasPrefix("gh-runner")) })).sorted()
+    }
+
+    /// What Setup builds out of `routed`: `rx-*`, and any other image the user saved a Dockerfile for.
+    static func managed(_ routed: [String], profiles: ProfileStore?) -> [String] {
+        routed.filter { image in image.hasPrefix("rx-") || (profiles.map { ImageDockerfiles.hasUserFile(for: image, in: $0.imagesDirectory) } ?? false) }
     }
 
     /// The images the profiles of rules routed to `destination` run (a rule with a profile has no `image` of its own).

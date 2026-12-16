@@ -39,13 +39,15 @@ public struct DestinationCardInput: Sendable {
     public var otherImages: Int
     /// The images RMJ builds that the rules send here (`rx-*`, or any with a Dockerfile of the user's): the ones the box lacks are listed with a way to build them.
     public var routedImages: [String]
+    /// The part of `routedImages` Setup builds: `rx-*`, or any with a Dockerfile of the user's. Only these are listed when the box lacks them.
+    public var managedImages: [String]
     public var pollInterval: TimeInterval
     /// The last probes, oldest first, for the sensor rates and sparklines; `probe` stays the newest.
     public var history: [DestinationProbeResult]
 
     public init(name: String, config: DestinationConfig, availability: Availability, probe: DestinationProbeResult? = nil,
                 runners: [Runner] = [], staleRegistrations: Int = 0, latestRunner: (version: String, servedUntil: String?)? = nil,
-                rxJobs: [JobRecord] = [], images: [String] = [], otherImages: Int = 0, routedImages: [String] = [], pollInterval: TimeInterval = 30,
+                rxJobs: [JobRecord] = [], images: [String] = [], otherImages: Int = 0, routedImages: [String] = [], managedImages: [String] = [], pollInterval: TimeInterval = 30,
                 history: [DestinationProbeResult] = []) {
         self.name = name
         self.config = config
@@ -58,6 +60,7 @@ public struct DestinationCardInput: Sendable {
         self.images = images
         self.otherImages = otherImages
         self.routedImages = routedImages
+        self.managedImages = managedImages
         self.pollInterval = pollInterval
         self.history = history
     }
@@ -134,7 +137,7 @@ public struct DestinationCardPresentation: Sendable, Equatable {
         absentImages = input.probe?.images.value.map { present in
             let names = Set(present)
             // Routing accepts an untagged image only as `:latest`, so another tag does not count as present.
-            return input.routedImages.filter { !names.contains($0) && !names.contains("\($0):latest") }
+            return input.managedImages.filter { !names.contains($0) && !names.contains("\($0):latest") }
         } ?? []
         missingTools = input.probe?.missingTools ?? []
         lastProbe = input.probe.map { "probed \(PanelFormat.age(now.timeIntervalSince($0.probedAt)))" } ?? "never probed"

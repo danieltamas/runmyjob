@@ -50,9 +50,13 @@ private actor DockerfileShell: OpsShell {
                 text = script.contains("{{.Repository}}:{{.Tag}}")
                     ? studio : "gamerina-studio\tlatest\ttoday\tnow"
             }
+        } else if script.contains("docker image inspect") {
+            if studioPresent {
+                text = "\(studio) \(RunnerImages.fingerprint(Data(custom.utf8)))\n"
+            }
         } else if script.hasPrefix("docker build ") {
             builds.append((script, input))
-        } else if !script.contains("docker run") && !script.contains("docker image inspect") {
+        } else if !script.contains("docker run") {
             Issue.record("Unexpected Setup command: \(script)")
         }
         return ProcessOutput(status: 0, stdout: Data(text.utf8), stderr: "")
@@ -153,28 +157,49 @@ struct ImageDockerfilesAcceptanceTests {
         #expect(build.input == Data(custom.utf8))
     }
 
-    @Test(arguments: ["rx-demoanaf", studio])
-    func setupFailsForAbsentImageWithoutDockerfile(_ image: String) async throws {
+    @Test func setupFailsForAbsentRxImageWithoutDockerfile() async throws {
+        let image = "rx-demoanaf"
         let files = try DockerfileFixture()
         defer { files.remove() }
         let shell = DockerfileShell()
         let report = try await files.setup(image, shell: shell)
         let step = try #require(report.steps.first { $0.name == image })
         #expect(step.outcome == .failed)
-        if image == "rx-demoanaf" {
-            #expect(step.detail == "no Dockerfile for rx-demoanaf ships with RMJ")
-        }
+        #expect(step.detail == "no Dockerfile for rx-demoanaf ships with RMJ")
         #expect(await shell.builds.isEmpty)
     }
 
-    @Test func presentStudioWithoutDockerfileAndRunnerHaveNoSteps() async throws {
+    @Test(arguments: [true, false])
+    func studioWithoutDockerfileAndRunnerHaveNoSteps(_ present: Bool) async throws {
         let files = try DockerfileFixture()
         defer { files.remove() }
-        let shell = DockerfileShell(studioPresent: true)
+        let shell = DockerfileShell(studioPresent: present)
         let report = try await files.setup(studio, shell: shell)
         #expect(report.steps.map(\.name) == ["prerequisites"])
         #expect(report.isReady)
         #expect(await shell.builds.isEmpty)
+    }
+
+    @Test func presentStudioRebuildsOnlyWhenUserDockerfileChanges() async throws {
+        let files = try DockerfileFixture()
+        defer { files.remove() }
+        let shell = DockerfileShell(studioPresent: true)
+        try ImageDockerfiles.save(custom, for: studio, in: files.user)
+        let first = try await files.setup(studio, shell: shell)
+        let step = try #require(first.steps.first { $0.name == studio })
+        #expect(step.outcome == .unchanged)
+        #expect(step.detail == "image present")
+        #expect(await shell.builds.isEmpty)
+
+        let edited = custom + "RUN echo changed\n"
+        try ImageDockerfiles.save(edited, for: studio, in: files.user)
+        let second = try await files.setup(studio, shell: shell)
+        #expect(second.steps.first { $0.name == studio }?.outcome == .changed)
+        let builds = await shell.builds
+        #expect(builds.count == 1)
+        let build = try #require(builds.first)
+        #expect(build.command.hasSuffix(" -t \(studio) -"))
+        #expect(build.input == Data(edited.utf8))
     }
 
     @Test(arguments: [true, false])
@@ -196,8 +221,16 @@ struct ImageDockerfilesAcceptanceTests {
         input.availability = probe.availability
         input.probe = probe
         input.routedImages = routed
+        input.managedImages = routed
         let card = DestinationCardPresentation(input, now: probe.probedAt)
         #expect(card.absentImages == (readable ? ["c"] : []))
+        #expect(card.buildableImages == routed)
+
+        input.routedImages = ["c"]
+        input.managedImages = []
+        let unmanaged = DestinationCardPresentation(input, now: probe.probedAt)
+        #expect(unmanaged.absentImages.isEmpty)
+        #expect(unmanaged.buildableImages == ["c"])
     }
 }
 

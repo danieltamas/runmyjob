@@ -134,10 +134,11 @@ public struct DestinationSetup: Sendable {
         }
     }
 
-    /// The images Setup looks after: every `rx-*` one and any other a rule names, except the runner stack's own `gh-runner*`.
-    /// An image that is not `rx-*` is built only from a Dockerfile the user saved; without one it must already be on the box.
+    /// The images Setup looks after: every `rx-*` one, and any other a rule names only when the user saved a Dockerfile for it (without one it is managed elsewhere).
     private var wanted: [String] {
-        neededImages.sorted().filter { $0.hasPrefix("rx-") || (ImageDockerfiles.isImageName($0) && !$0.hasPrefix("gh-runner")) }
+        neededImages.sorted().filter { image in
+            image.hasPrefix("rx-") || (ImageDockerfiles.isImageName(image) && userImages.map { ImageDockerfiles.hasUserFile(for: image, in: $0) } == true)
+        }
     }
 
     private enum Recipe { case found(Data), none, unreadable }
@@ -179,11 +180,11 @@ public struct DestinationSetup: Sendable {
             }
             let outdated = present.contains(image) && dockerfiles[image].map { labels[image] != RunnerImages.fingerprint($0) } == true
             if present.contains(image), !outdated {
-                if image.hasPrefix("rx-") || dockerfiles[image] != nil { steps.append(Step(name: image, outcome: .unchanged, detail: "image present", hint: nil)) }
+                steps.append(Step(name: image, outcome: .unchanged, detail: "image present", hint: nil))
                 continue
             }
             guard let data = dockerfiles[image] else {
-                steps.append(Step(name: image, outcome: .failed, detail: image.hasPrefix("rx-") ? "no Dockerfile for \(image) ships with RMJ" : "\(image) is not on the box and has no Dockerfile",
+                steps.append(Step(name: image, outcome: .failed, detail: "no Dockerfile for \(image) ships with RMJ",
                                   hint: "Open the box card, press Edit Dockerfile on \(image), save it, and run Setup again"))
                 continue
             }
