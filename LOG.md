@@ -1,5 +1,12 @@
 # LOG
 
+## 0.19.0 (2026-12-16)
+
+- A box now gets every image your rules send to it, with one click. Before, an image named by a profile (for example `rx-demoanaf`) failed Setup with "no Dockerfile ships with RMJ" and had to be built on the box by hand. Now Set up / repair and **Rebuild** build it from a Dockerfile you keep in `~/.rmj/images/<name>/Dockerfile`, and rebuild it when that file changes.
+- The box card lists an image the rules send there but the box lacks, marked "not on this box", with a **Build missing images** button. Each image also has **Edit Dockerfile**: an editor that saves the file, and can build it at once. A new image starts from a Node, bun and pnpm template.
+- Images that are not `rx-*` (a profile's own image) are built the same way when you save a Dockerfile for them. The runner stack's own images are left alone.
+- The card's **Rebuild** button now also builds the toolchain images, and does so even when the runner-stack rebuild fails. A failed build now tells you where to fix it.
+
 ## 0.18.2 (2026-12-11)
 
 - RMJ no longer burns 30 to 45% of a CPU core while it sits in the menu bar. The glow on the "Star on GitHub" button and the turning fan icon on a box card were SwiftUI loops that re-drew the whole panel on every screen frame, even with the panel closed. Both now run as Core Animation loops, and the glow stops while the panel is hidden or Reduce Motion is on. An idle RMJ now sits at 1 to 4%.
