@@ -62,11 +62,14 @@ the owner says Globex starts (PLAN.md, U13).
    files and re-check the hash before every commit. You never edit those tests; a red test is
    fixed in `Sources/`. A test you believe is wrong goes back to Codex with the evidence.
    ```
-   codex exec --sandbox workspace-write --skip-git-repo-check -C . --add-dir "$SCRATCH" \
-     -o "$SCRATCH/codex-tests.md" - < "$SCRATCH/tests-prompt.md"
+   codex-run --dir "$PWD" --sandbox workspace-write --run-dir "$SCRATCH" \
+     "$SCRATCH/tests-prompt.md" -- --add-dir "$SCRATCH"
    ```
-   Always give `codex exec` its stdin (`- < file` or `< /dev/null`), or it waits forever. Write
-   prompt files with the Write tool, not heredocs.
+   Launch Codex only through `codex-run`: it closes stdin itself, and the pre-bash hook refuses a
+   bare `codex exec`. From Claude Code, run it with the Bash sandbox off. Its one stdout line is the
+   path of Codex's reply (`$SCRATCH/out-<timestamp>.md`). A workspace-write run releases your
+   `repo-sync` claims first, so claim again after it. Write prompt files with the Write tool, not
+   heredocs.
 2. **Implement** in `Sources/`, files under 500 lines, the file's idiom, no dead code.
 3. **Review by Codex** of the unit's final diff (`--sandbox read-only`), every finding on its own
    line with a severity `P0`..`P3`; fix P0-P2, re-review the final diff, commit. Save the review
