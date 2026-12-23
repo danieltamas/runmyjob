@@ -119,7 +119,7 @@ mkdir -p /home/runner/_work /home/runner/_diag/pages
 for fwd in ${FORWARDS:-}; do
   local_port="${fwd%%:*}"
   target="${fwd#*:}"
-  socat "TCP-LISTEN:${local_port},bind=127.0.0.1,fork,reuseaddr" "TCP:${target}" &
+  socat "TCP-LISTEN:${local_port},bind=127.0.0.1,fork,reuseaddr,nodelay" "TCP:${target},nodelay" &
 done
 
 name="${HOSTNAME}-$(date +%s)"
