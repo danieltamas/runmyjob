@@ -1,5 +1,9 @@
 # LOG
 
+## 0.19.1 (2026-12-24)
+
+- Tests on your runners that read many rows from the box's Postgres or Redis no longer wait about 44 ms per answer. The relay between a job and those services held small packets back; it now sends them at once. On one repo a speed test went from 385 ms to under its 200 ms limit with no code change, and the whole test step from 852 to 755 seconds. Press **Set up / repair** on each box once to get it: the runner image is rebuilt and the runners restart.
+
 ## 0.19.0 (2026-12-16)
 
 - A box now gets every image your rules send to it, with one click. Before, an image named by a profile (for example `rx-demoanaf`) failed Setup with "no Dockerfile ships with RMJ" and had to be built on the box by hand. Now Set up / repair and **Rebuild** build it from a Dockerfile you keep in `~/.rmj/images/<name>/Dockerfile`, and rebuild it when that file changes.
